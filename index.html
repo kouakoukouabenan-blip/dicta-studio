@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b3a8c">
+<title>Dicta Studio · voix off</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone.svg">
+<style>
+@font-face{font-family:Lexend;font-weight:700;font-display:swap;src:url(fonts/lexend-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:Atkinson;font-weight:400;font-display:swap;src:url(fonts/atkinson-hyperlegible-next-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:Atkinson;font-weight:700;font-display:swap;src:url(fonts/atkinson-hyperlegible-next-latin-700-normal.woff2) format("woff2")}
+:root{color-scheme:light dark;--bg:light-dark(#f2f5fb,#0d1324);--paper:light-dark(#fff,#161e36);--text:light-dark(#17203a,#e9edf8);--muted:light-dark(#566079,#a3acc4);--ink:light-dark(#1b3a8c,#9db8ff);--inkSoft:light-dark(#e6ecfa,#1d2a52);--red:light-dark(#d4313a,#ff8487);--green:light-dark(#18794a,#6fd8a0);--line:light-dark(#dfe5f1,#2a3558);--hl:#ffd84d;--head:Lexend,system-ui,sans-serif;--body:Atkinson,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.45 var(--body)}
+header{background:#1b3a8c;color:#fff;padding:calc(env(safe-area-inset-top) + 16px) 18px 20px;border-left:6px solid #e03a3e}
+header h1{font:700 24px var(--head);margin:0}header p{margin:4px 0 0;opacity:.85}
+main{max-width:860px;margin:0 auto;padding:6px 14px 80px}
+.card{background:var(--paper);border-radius:16px;padding:16px;margin:14px 0;box-shadow:0 1px 3px rgba(20,30,60,.12)}
+h2{font:700 19px var(--head);margin:0 0 10px;color:var(--ink)}
+h2 .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--ink);color:var(--paper);font-size:15px;margin-right:8px}
+label{display:block;font-weight:700;margin:12px 0 4px}
+.hint{color:var(--muted);font-size:14px;margin:4px 0}
+input,select,textarea{width:100%;font:16px var(--body);padding:10px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--paper);color:var(--text)}
+textarea{min-height:90px;resize:vertical}
+button{font:700 15px var(--head);min-height:44px;padding:9px 16px;border-radius:12px;border:1.5px solid var(--line);background:var(--paper);color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.row>*{flex:0 0 auto}.grow{flex:1 1 200px!important}
+.texts label.t{display:flex;gap:10px;align-items:center;font-weight:400;padding:8px 0;border-bottom:1px dashed var(--line);margin:0}
+.texts input[type=checkbox]{width:22px;height:22px}
+.bar{height:10px;background:var(--inkSoft);border-radius:99px;overflow:hidden;margin:10px 0}.bar i{display:block;height:100%;background:var(--hl);width:0;transition:width .3s}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:6px 4px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+td.f{font-family:ui-monospace,monospace;white-space:nowrap}
+td.s{white-space:nowrap}
+td .tx{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:600px){thead{display:none}tr{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 0;border-bottom:1px solid var(--line)}td{border:0;padding:0}td.f{grid-column:1;word-break:break-all;white-space:normal;font-size:13px;color:var(--ink)}td:nth-child(2){grid-column:1/3;grid-row:2}td.s:nth-child(3){grid-column:2;grid-row:1}td.s:nth-child(4){grid-column:2;grid-row:3;justify-self:end}}
+.ok{color:var(--green);font-weight:700}.err{color:var(--red);font-weight:700}.wait{color:var(--muted)}.run{color:var(--ink);font-weight:700}
+td button{min-height:32px;padding:3px 9px;font-size:13px}
+details summary{cursor:pointer;font-weight:700;color:var(--ink);margin:6px 0}
+#log{font-size:14px;color:var(--muted);min-height:20px}
+.pill{display:inline-block;background:var(--inkSoft);color:var(--ink);border-radius:99px;padding:2px 10px;font:700 13px var(--head)}
+</style>
+</head>
+<body>
+<header><h1>Dicta Studio</h1><p>Génère les voix off des dictées avec Gemini, puis télécharge-les pour Dicta.</p></header>
+<main>
+
+<section class="card">
+  <h2><span class="n">1</span>Clé et voix</h2>
+  <label for="key">Clé API Gemini</label>
+  <div class="row"><input id="key" class="grow" type="password" autocomplete="off" placeholder="AIza…"><button id="bShow" type="button">Afficher</button></div>
+  <p class="hint">La clé reste sur cet appareil (enregistrée dans le navigateur). Elle n'est envoyée qu'à Google. Clé gratuite sur aistudio.google.com.</p>
+  <label for="model">Modèle</label>
+  <select id="model">
+    <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS (meilleure qualité)</option>
+    <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS (moins cher)</option>
+    <option value="gemini-3.1-flash-tts-preview">Gemini 3.1 Flash TTS (préversion)</option>
+    <option value="gemini-2.5-flash-preview-tts">Gemini 2.5 Flash TTS (ancienne)</option>
+  </select>
+  <label for="voice">Voix</label>
+  <div class="row"><select id="voice" class="grow"></select><button id="bTry" type="button">Écouter</button></div>
+  <p class="hint">Conseils : Kore, Aoede ou Leda (voix féminines posées), Charon, Iapetus ou Schedar (voix masculines posées).</p>
+  <details><summary>Consignes de lecture (style)</summary>
+    <label for="stLong">Texte entier et phrases</label>
+    <textarea id="stLong"></textarea>
+    <label for="stGrp">Groupes de mots dictés</label>
+    <textarea id="stGrp"></textarea>
+    <button id="bResetSt" type="button">Remettre les consignes par défaut</button>
+  </details>
+</section>
+
+<section class="card">
+  <h2><span class="n">2</span>Textes</h2>
+  <p class="hint">Coche les dictées à générer. Chaque dictée donne : le texte entier, une piste par phrase et une piste par groupe de mots (avec la ponctuation dite).</p>
+  <div class="texts" id="texts"></div>
+  <details id="newBox"><summary>Ajouter un nouveau texte</summary>
+    <label for="nTitre">Titre</label><input id="nTitre" placeholder="Ex. : Le retour des pêcheurs">
+    <label for="nTexte">Texte complet</label><textarea id="nTexte" placeholder="Colle ici le texte de la dictée."></textarea>
+    <button id="bCut" type="button">Découper automatiquement</button>
+    <label for="nCut">Découpage (une phrase par ligne, groupes séparés par « / »)</label>
+    <textarea id="nCut" style="min-height:160px"></textarea>
+    <p class="hint">Vérifie le découpage : on ne sépare jamais un déterminant de son nom, ni un auxiliaire de son participe.</p>
+    <div class="row"><button id="bAdd" class="pri" type="button">Ajouter ce texte</button><button id="bSnippet" type="button">Copier le bloc pour Dicta</button></div>
+  </details>
+</section>
+
+<section class="card">
+  <h2><span class="n">3</span>Générer</h2>
+  <div class="row"><button id="bGo" class="pri" type="button">Générer ce qui manque</button><button id="bStop" type="button" disabled>Arrêter</button><button id="bAll" type="button">Tout refaire</button><span class="pill" id="count"></span></div>
+  <div class="bar"><i id="fill"></i></div>
+  <div id="log"></div>
+  <details><summary>Détail des pistes</summary><table><thead><tr><th>Fichier</th><th>Texte</th><th>État</th><th></th></tr></thead><tbody id="rows"></tbody></table></details>
+</section>
+
+<section class="card">
+  <h2><span class="n">4</span>Télécharger</h2>
+  <p class="hint">Un fichier zip avec un dossier par dictée, prêt à ranger dans <b>www/audio/</b> de Dicta (ou à m'envoyer).</p>
+  <div class="row"><button id="bZip" class="pri" type="button">Télécharger le zip</button><button id="bClear" type="button">Effacer les pistes enregistrées</button></div>
+</section>
+<p class="hint">Encodage MP3 : LAME (lame.sourceforge.net), licence LGPL.</p>
+</main>
+<script src="dictees.js"></script>
+<script src="lame.min.js"></script>
+<script src="studio.js"></script>
+</body>
+</html>
