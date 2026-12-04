@@ -32,8 +32,8 @@ const tx = (mode, fn) => new Promise((res, rej) => { const t = db.transaction('p
 const dbGet = k => tx('readonly', s => s.get(k));
 const dbPut = (k, v) => tx('readwrite', s => s.put(v, k));
 const dbClear = () => tx('readwrite', s => s.clear());
-const FORMAT = 2; // change quand la façon d'écrire la demande à Gemini change : les anciennes pistes passent « à refaire »
-const sig = t => [FORMAT, t.text, $('voice').value, $('model').value, t.kind === 'grp' ? $('stGrp').value : $('stLong').value].join('|');
+const FORMAT = 3; // change quand la façon d'écrire la demande à Gemini change : les anciennes pistes passent « à refaire »
+const sig = t => [FORMAT, t.text, $('voice').value, $('model').value, $('stMode').value, $('stMode').value === 'detail' ? (t.kind === 'grp' ? $('stGrp').value : $('stLong').value) : ''].join('|');
 
 /* ---------- Gemini ---------- */
 function b64ToBytes(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -53,11 +53,14 @@ async function apiCall(url, body, key) {
   if (!r.ok) { const e = new Error((j.error && j.error.message) || ('Erreur ' + r.status)); e.status = r.status; e.retry = r.headers.get('retry-after'); throw e; }
   return j;
 }
-async function tts(text, style) {
+async function tts(text, kind) {
   const key = $('key').value.trim(); if (!key) throw new Error('Ajoute ta clé API Gemini (étape 1).');
   const model = $('model').value, voice = $('voice').value;
-  // Consignes et texte séparés comme le recommande Google, pour que les consignes ne soient pas lues à voix haute.
-  const prompt = `Synthétise la voix uniquement pour la partie TEXTE À LIRE. Ne lis jamais à voix haute les consignes ni les titres.\n\n### CONSIGNES DE LECTURE\n${style}\n\n#### TEXTE À LIRE\n${text}`;
+  // Forme courte documentée par Google (« Say …: texte ») : la consigne, très brève, n'est pas lue à voix haute.
+  const mode = $('stMode').value, grp = kind === 'grp';
+  const prompt = mode === 'aucune' ? text
+    : mode === 'court' ? (grp ? 'Say slowly and very clearly, like a French teacher dictating to a class' : 'Say calmly and clearly, like a French teacher reading a dictation to a class') + ': ' + text
+    : `Synthétise la voix uniquement pour la partie TEXTE À LIRE. Ne lis jamais à voix haute les consignes ni les titres.\n\n### CONSIGNES DE LECTURE\n${grp ? $('stGrp').value : $('stLong').value}\n\n#### TEXTE À LIRE\n${text}`;
   let j;
   try { // API « interactions » (actuelle)
     j = await apiCall('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -136,6 +139,7 @@ async function drawRows() {
     html.push(`<tr><td class="f">${esc(k)}</td><td><span class="tx">${esc(t.text)}</span></td><td class="s">${lab}</td><td class="s">${rec ? `<button data-play="${esc(k)}">▶</button> ` : ''}<button data-one="${esc(k)}">↻</button></td></tr>`);
   }
   $('rows').innerHTML = html.join('');
+  playIcons();
   $('count').textContent = `${done} / ${T.length} prêtes`;
   $('fill').style.width = T.length ? (done / T.length * 100) + '%' : '0';
   return { done, total: T.length };
@@ -144,8 +148,7 @@ async function genOne(t) {
   const k = t.id + '/' + t.f; state[k] = 'run'; drawRows();
   for (let tryN = 0; tryN < 4; tryN++) {
     try {
-      const style = t.kind === 'grp' ? $('stGrp').value : $('stLong').value;
-      const mp3 = toMp3(trim(await tts(t.text, style)));
+      const mp3 = toMp3(trim(await tts(t.text, t.kind)));
       await dbPut(k, { blob: mp3, sig: sig(t), text: t.text });
       state[k] = 'ok'; return true;
     } catch (e) {
@@ -172,7 +175,21 @@ async function run(all) {
   if (!stopAsked && errs === 0) log(r.done === r.total ? 'Terminé : toutes les pistes sont prêtes. Télécharge le zip (étape 4).' : 'Terminé.');
   else if (stopAsked) log('Arrêté. Relance « Générer ce qui manque » pour continuer.');
 }
-async function play(k) { const rec = await dbGet(k); if (!rec) return; const a = new Audio(URL.createObjectURL(rec.blob)); a.play(); }
+// Un seul lecteur : un nouvel appui sur ▶ met en pause / reprend, une autre piste arrête la précédente.
+let player = null, playing = null;
+function playBlob(blob, k) {
+  if (player) { player.pause(); URL.revokeObjectURL(player.src); }
+  player = new Audio(URL.createObjectURL(blob)); playing = k;
+  player.onplay = player.onpause = player.onended = playIcons;
+  player.play();
+}
+function playIcons() {
+  document.querySelectorAll('button[data-play]').forEach(b => { b.textContent = b.dataset.play === playing && player && !player.paused && !player.ended ? '⏸' : '▶'; });
+}
+async function play(k) {
+  if (player && playing === k) { if (player.paused || player.ended) player.play(); else player.pause(); return; }
+  const rec = await dbGet(k); if (rec) playBlob(rec.blob, k);
+}
 
 /* Découpage automatique d'un nouveau texte (à vérifier à la main). */
 const LIENS = new Set("le la les l' un une des du de d' au aux ce cet cette ces mon ma mes ton ta tes son sa ses notre nos votre vos leur leurs et ou ni mais que qu' qui ne n' se s' me m' te t' je j' tu il elle on nous vous ils elles y en à dans sur sous par pour avec sans chez vers très plus si".split(' '));
@@ -206,13 +223,13 @@ async function init() {
   await dbOpen();
   $('voice').innerHTML = VOICES.map(v => `<option>${v}</option>`).join('');
   $('key').value = LS.get('key', ''); $('model').value = LS.get('model', 'gemini-3.8-flash-tts'); $('voice').value = LS.get('voice', 'Kore');
-  $('stLong').value = LS.get('stLong', ST_LONG); $('stGrp').value = LS.get('stGrp', ST_GRP);
-  for (const id of ['key', 'model', 'voice', 'stLong', 'stGrp']) $(id).addEventListener('change', () => { LS.set(id, $(id).value); drawRows(); });
+  $('stMode').value = LS.get('stMode', 'court'); $('stLong').value = LS.get('stLong', ST_LONG); $('stGrp').value = LS.get('stGrp', ST_GRP);
+  for (const id of ['key', 'model', 'voice', 'stMode', 'stLong', 'stGrp']) $(id).addEventListener('change', () => { LS.set(id, $(id).value); drawRows(); });
   $('bShow').onclick = () => { const k = $('key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   $('bResetSt').onclick = () => { $('stLong').value = ST_LONG; $('stGrp').value = ST_GRP; LS.set('stLong', ST_LONG); LS.set('stGrp', ST_GRP); drawRows(); };
   $('bTry').onclick = async () => {
     LS.set('key', $('key').value.trim()); $('bTry').disabled = true; log('Essai de la voix ' + $('voice').value + '…');
-    try { const blob = toMp3(trim(await tts('Chaque samedi matin … virgule … ma grand-mère m\'emmène au grand marché.', $('stGrp').value))); new Audio(URL.createObjectURL(blob)).play(); log('Voix ' + $('voice').value + ' : ça fonctionne.'); }
+    try { const blob = toMp3(trim(await tts('Chaque samedi matin … virgule … ma grand-mère m\'emmène au grand marché.', 'grp'))); playBlob(blob, 'essai'); log('Voix ' + $('voice').value + ' : ça fonctionne.'); }
     catch (e) { log('Erreur : ' + e.message); }
     $('bTry').disabled = false;
   };
@@ -223,7 +240,7 @@ async function init() {
   $('rows').addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
     if (b.dataset.play) play(b.dataset.play);
-    if (b.dataset.one && !busy) { const t = allTracks().find(t => t.id + '/' + t.f === b.dataset.one); busy = true; await genOne(t); busy = false; await drawRows(); play(b.dataset.one); }
+    if (b.dataset.one && !busy) { const t = allTracks().find(t => t.id + '/' + t.f === b.dataset.one); busy = true; await genOne(t); busy = false; await drawRows(); playing = null; play(b.dataset.one); }
   });
   $('bCut').onclick = () => { $('nCut').value = autoCut($('nTexte').value); };
   $('bAdd').onclick = () => { const d = readNew(); if (!d) return; const i = extra.findIndex(x => x.id === d.id); if (i >= 0) extra[i] = d; else extra.push(d); LS.set('extra', extra); const sel = LS.get('sel', null); if (sel) LS.set('sel', [...new Set([...sel, d.id])]); drawTexts(); drawRows(); log(`« ${d.titre} » ajouté (dossier ${d.id}).`); };

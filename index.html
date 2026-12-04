@@ -64,7 +64,13 @@ details summary{cursor:pointer;font-weight:700;color:var(--ink);margin:6px 0}
   <label for="voice">Voix</label>
   <div class="row"><select id="voice" class="grow"></select><button id="bTry" type="button">Écouter</button></div>
   <p class="hint">Conseils : Kore, Aoede ou Leda (voix féminines posées), Charon, Iapetus ou Schedar (voix masculines posées).</p>
-  <details><summary>Consignes de lecture (style)</summary>
+  <label for="stMode">Consignes de lecture</label>
+  <select id="stMode">
+    <option value="court">Courtes (recommandé : les consignes ne sont pas lues)</option>
+    <option value="aucune">Aucune consigne (texte seul)</option>
+    <option value="detail">Mes consignes détaillées (ci-dessous)</option>
+  </select>
+  <details><summary>Mes consignes détaillées</summary>
     <label for="stLong">Texte entier et phrases</label>
     <textarea id="stLong"></textarea>
     <label for="stGrp">Groupes de mots dictés</label>
