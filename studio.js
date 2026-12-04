@@ -32,7 +32,7 @@ const tx = (mode, fn) => new Promise((res, rej) => { const t = db.transaction('p
 const dbGet = k => tx('readonly', s => s.get(k));
 const dbPut = (k, v) => tx('readwrite', s => s.put(v, k));
 const dbClear = () => tx('readwrite', s => s.clear());
-const FORMAT = 3; // change quand la façon d'écrire la demande à Gemini change : les anciennes pistes passent « à refaire »
+const FORMAT = 4; // change quand la façon d'écrire la demande à Gemini change : les anciennes pistes passent « à refaire »
 const sig = t => [FORMAT, t.text, $('voice').value, $('model').value, $('stMode').value, $('stMode').value === 'detail' ? (t.kind === 'grp' ? $('stGrp').value : $('stLong').value) : ''].join('|');
 
 /* ---------- Gemini ---------- */
@@ -56,11 +56,9 @@ async function apiCall(url, body, key) {
 async function tts(text, kind) {
   const key = $('key').value.trim(); if (!key) throw new Error('Ajoute ta clé API Gemini (étape 1).');
   const model = $('model').value, voice = $('voice').value;
-  // Forme courte documentée par Google (« Say …: texte ») : la consigne, très brève, n'est pas lue à voix haute.
-  const mode = $('stMode').value, grp = kind === 'grp';
-  const prompt = mode === 'aucune' ? text
-    : mode === 'court' ? (grp ? 'Say slowly and very clearly, like a French teacher dictating to a class' : 'Say calmly and clearly, like a French teacher reading a dictation to a class') + ': ' + text
-    : `Synthétise la voix uniquement pour la partie TEXTE À LIRE. Ne lis jamais à voix haute les consignes ni les titres.\n\n### CONSIGNES DE LECTURE\n${grp ? $('stGrp').value : $('stLong').value}\n\n#### TEXTE À LIRE\n${text}`;
+  // Par défaut, Gemini reçoit seulement le texte : toute consigne, même courte, risque d'être lue à voix haute.
+  const prompt = $('stMode').value !== 'detail' ? text
+    : `Synthétise la voix uniquement pour la partie TEXTE À LIRE. Ne lis jamais à voix haute les consignes ni les titres.\n\n### CONSIGNES DE LECTURE\n${kind === 'grp' ? $('stGrp').value : $('stLong').value}\n\n#### TEXTE À LIRE\n${text}`;
   let j;
   try { // API « interactions » (actuelle)
     j = await apiCall('https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -223,8 +221,8 @@ async function init() {
   await dbOpen();
   $('voice').innerHTML = VOICES.map(v => `<option>${v}</option>`).join('');
   $('key').value = LS.get('key', ''); $('model').value = LS.get('model', 'gemini-3.8-flash-tts'); $('voice').value = LS.get('voice', 'Kore');
-  $('stMode').value = LS.get('stMode', 'court'); $('stLong').value = LS.get('stLong', ST_LONG); $('stGrp').value = LS.get('stGrp', ST_GRP);
-  for (const id of ['key', 'model', 'voice', 'stMode', 'stLong', 'stGrp']) $(id).addEventListener('change', () => { LS.set(id, $(id).value); drawRows(); });
+  $('stMode').value = LS.get('stMode2', 'aucune'); $('stLong').value = LS.get('stLong', ST_LONG); $('stGrp').value = LS.get('stGrp', ST_GRP);
+  for (const id of ['key', 'model', 'voice', 'stMode', 'stLong', 'stGrp']) $(id).addEventListener('change', () => { LS.set(id === 'stMode' ? 'stMode2' : id, $(id).value); drawRows(); });
   $('bShow').onclick = () => { const k = $('key'); k.type = k.type === 'password' ? 'text' : 'password'; };
   $('bResetSt').onclick = () => { $('stLong').value = ST_LONG; $('stGrp').value = ST_GRP; LS.set('stLong', ST_LONG); LS.set('stGrp', ST_GRP); drawRows(); };
   $('bTry').onclick = async () => {
