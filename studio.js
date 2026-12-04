@@ -32,7 +32,8 @@ const tx = (mode, fn) => new Promise((res, rej) => { const t = db.transaction('p
 const dbGet = k => tx('readonly', s => s.get(k));
 const dbPut = (k, v) => tx('readwrite', s => s.put(v, k));
 const dbClear = () => tx('readwrite', s => s.clear());
-const sig = t => [t.text, $('voice').value, $('model').value, t.kind === 'grp' ? $('stGrp').value : $('stLong').value].join('|');
+const FORMAT = 2; // change quand la façon d'écrire la demande à Gemini change : les anciennes pistes passent « à refaire »
+const sig = t => [FORMAT, t.text, $('voice').value, $('model').value, t.kind === 'grp' ? $('stGrp').value : $('stLong').value].join('|');
 
 /* ---------- Gemini ---------- */
 function b64ToBytes(b) { const s = atob(b); const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
@@ -55,16 +56,17 @@ async function apiCall(url, body, key) {
 async function tts(text, style) {
   const key = $('key').value.trim(); if (!key) throw new Error('Ajoute ta clé API Gemini (étape 1).');
   const model = $('model').value, voice = $('voice').value;
+  // Consignes et texte séparés comme le recommande Google, pour que les consignes ne soient pas lues à voix haute.
+  const prompt = `Synthétise la voix uniquement pour la partie TEXTE À LIRE. Ne lis jamais à voix haute les consignes ni les titres.\n\n### CONSIGNES DE LECTURE\n${style}\n\n#### TEXTE À LIRE\n${text}`;
   let j;
   try { // API « interactions » (actuelle)
     j = await apiCall('https://generativelanguage.googleapis.com/v1beta/interactions', {
-      model, input: [{ type: 'user_input', content: [{ type: 'text', text, annotations: [{ type: 'speech_metadata', style }] }] }],
-      response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice, language_code: 'fr-FR' }] } }, key);
+      model, input: prompt, response_format: { type: 'audio' }, generation_config: { speech_config: [{ voice }] } }, key);
   } catch (e) {
     if (e.status === 429 || e.status === 401 || e.status === 403) throw e;
     // Repli : ancienne méthode generateContent
     j = await apiCall(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-      contents: [{ parts: [{ text: `${style}\nLis exactement ce texte en français : ${text}` }] }],
+      contents: [{ parts: [{ text: prompt }] }],
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }, key);
   }
   const a = findAudio(j); if (!a) throw new Error("Pas d'audio dans la réponse.");
